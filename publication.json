@@ -12,7 +12,7 @@
     "metadataSource": "starhermit.txt",
     "createdAt": "2026-09-01T09:42:24.19279+00:00",
     "coverArtSource": "manifest",
-    "coverArtUpdatedAt": "2026-12-01T22:21:46.889943+00:00",
+    "coverArtUpdatedAt": "2026-12-07T15:48:09.14508+00:00",
     "submittedByUserId": "2712e04e-461b-4d23-81ae-e40b429128a8",
     "submittedByUsername": "starhermit",
     "hosting": {
@@ -22,9 +22,9 @@
       "pinnedCommitSha": null,
       "deployedCommitSha": null,
       "deployError": null,
-      "deployedAt": "2026-12-01T22:21:46.879791+00:00",
+      "deployedAt": "2026-12-07T15:48:09.133973+00:00",
       "externalLaunchUrl": null,
-      "engineVersion": "1.55.0",
+      "engineVersion": "1.58.0",
       "deployWarning": null
     },
     "description": "Cut ropes in sequence to swing a treat through stars and deliver it safely to its recipient.",
@@ -36,19 +36,19 @@
     "links": [],
     "isDisabled": false
   },
-  "publishedAt": "2026-12-01T22:21:46.975Z",
-  "sourceCommit": "d6f6d21d681037eb6ded5d9e3016820133361935",
-  "bytesReceived": 1747224,
-  "archiveSha256": "aa87e374e6ae9d6d2a03b6e5b219dc088119339ba7cfb984aaf20e1cc354d26f",
+  "publishedAt": "2026-12-07T15:48:09.288Z",
+  "sourceCommit": "7ac0023062570aeb2b4f0cb82385bbd65a63f406",
+  "bytesReceived": 1837609,
+  "archiveSha256": "540c6df6fe95d26cd3010506d0de134a8ede94fcc5114cc63cf35a71b4e4e17f",
   "indexSha256": "56b2066acdc5fa39ab2802e2e8502dc7f5588ece05cdb0c613509ba0b0b5f3c0",
   "result": {
     "clientPublished": true,
     "serverImageLoaded": false,
     "imageDigest": null,
-    "bytesReceived": 1747224,
+    "bytesReceived": 1837609,
     "mode": "replace",
     "filesRemoved": 0,
-    "engineVersion": "1.55.0",
+    "engineVersion": "1.58.0",
     "deployWarning": null
   },
   "liveVerification": {

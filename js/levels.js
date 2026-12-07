@@ -190,6 +190,7 @@ const LEVELS_RAW = [
       treat: { x: -2, y: 3.5 },
       ropes: [{ id: 'rope-0', x: 2, y: 6.5 }],
       stars: [{ x: -0.87, y: 2.4 }, { x: 0.71, y: 1.67 }, { x: 4.4, y: 0 }],
+      friend: { id: 'pip', x: 1.2, y: 1.6 },
       recipient: { x: 7.2, y: -5 },
     },
     solution: [{ rightOf: 1.9, do: { type: 'cut', id: 'rope-0' } }],
@@ -314,6 +315,7 @@ const LEVELS_RAW = [
       ropes: [{ id: 'rope-0', x: -1, y: 7 }, { id: 'rope-1', x: 4, y: 6.8 }],
       bubbles: [{ id: 'bubble-0', x: -1, y: 1.9 }],
       stars: [{ x: -2.25, y: 2.6 }, { x: -0.8, y: 2.4 }, { x: 1.1, y: 4 }],
+      friend: { id: 'nib', x: -0.25, y: 2.55 },
       recipient: { x: 2.7, y: 5.8 },
     },
     solution: [
@@ -452,6 +454,7 @@ const LEVELS_RAW = [
         { id: 'fan-1', x: 0.5, y: -1.5, w: 5, h: 3, dx: 1, dy: 0, strength: 66, on: false },
       ],
       stars: [{ x: -2, y: 3 }, { x: -0.5, y: 0.5 }, { x: 1.5, y: -2.5 }],
+      friend: { id: 'puff', x: -0.7, y: 0.6 },
       recipient: { x: 3.4, y: -5 },
     },
     solution: [
@@ -588,6 +591,7 @@ const LEVELS_RAW = [
         { id: 'spike-1', x: 1.6, y: -3, r: 0.75 },
       ],
       stars: [{ x: 0, y: 1.5 }, { x: 0, y: -0.5 }, { x: 0, y: -2 }],
+      friend: { id: 'tumble', x: 0, y: 0.5 },
       recipient: { x: 0, y: -5 },
     },
     solution: [
@@ -727,6 +731,7 @@ const LEVELS_RAW = [
       sliders: [{ id: 'slider-0', x0: 0, y0: 6.5, x1: 5, y1: 6.5, period: 8, phase: 0 }],
       fans: [{ id: 'fan-0', x: 6.5, y: 0.5, w: 5, h: 5, dx: 1, dy: 0, strength: 48, on: false }],
       stars: [{ x: 2, y: 4.2 }, { x: 4, y: 2.5 }, { x: 6.5, y: -1.5 }],
+      friend: { id: 'sprocket', x: 3.8, y: 3.9 },
       recipient: { x: 8.6, y: -5 },
     },
     solution: [
@@ -818,6 +823,180 @@ const CHALLENGES_RAW = [
 
 export const TUTORIALS = TUTORIALS_RAW.map(buildLevel);
 export const LEVELS = LEVELS_RAW.map(buildLevel);
+export const MAGNET_PRACTICE = buildLevel({
+  id: 'magnet-bend', name: 'Magnet Bend', theme: 'clockwork',
+  mechanics: ['cut', 'magnet', 'stars', 'spikes'],
+  layout: {
+    treat: { x: -1, y: 3.7 },
+    ropes: [{ id: 'rope-0', x: -1, y: 6.5 }],
+    magnets: [{ x: 3.65, y: 0.35, radius: 6.6, strength: 80 }],
+    stars: [{ x: -0.7, y: 3 }, { x: 0, y: 0.7 }, { x: 1.1, y: -3.15 }],
+    spikes: [{ x: -1.15, y: -3.85, r: 0.65 }],
+    recipient: { x: 1.5, y: -5, r: 1.28 },
+  },
+  solution: [{ tick: 60, do: { type: 'cut', id: 'rope-0' } }],
+});
+export const POOL_PRACTICE = buildLevel({
+  id: 'splash-pool', name: 'Splash Pool', theme: 'gumdrop',
+  mechanics: ['cut', 'multi-rope', 'slider', 'pool', 'stars'],
+  layout: {
+    treat: { x: -2.0, y: 2.6 },
+    sliders: [{ id: 'slider-0', x0: -2.0, y0: 5.8, x1: 3.6, y1: 5.8, period: 6.5, phase: 0 }],
+    ropes: [
+      { id: 'rope-0', x: -2.0, y: 5.8 },
+      { id: 'rope-1', slider: 'slider-0', len: 5.4 },
+    ],
+    pools: [{ id: 'pool-0', x: -1.5, y: -0.6, w: 5.5, h: 2.2, floor: true }],
+    stars: [{ x: -2.0, y: 0.4 }, { x: 0.6, y: 0.4 }, { x: 3.4, y: -1.6 }],
+    recipient: { x: 3.6, y: -5.0, r: 1.35 },
+  },
+  solution: [
+    { tick: 30, do: { type: 'cut', id: 'rope-0' } },
+    { rightOf: 2.6, do: { type: 'cut', id: 'rope-1' } },
+  ],
+});
+export const BOULDER_PRACTICE = buildLevel({
+  id: 'boulder-shove', name: 'Boulder Shove', theme: 'taffy',
+  mechanics: ['cut', 'boulder', 'stars'],
+  layout: {
+    treat: { x: -3.4, y: 3.4 },
+    ropes: [{ id: 'rope-0', x: -0.5, y: 5.8 }],
+    ledges: [
+      { id: 'ledge-0', x0: 0.35, y0: 0.9, x1: 1.5, y1: 0.9, r: 0.22 },
+      { id: 'ledge-1', x0: 1.5, y0: 0.9, x1: 5.4, y1: -1.8, r: 0.22 },
+    ],
+    boulders: [{ id: 'boulder-0', x: 0.75, y: 1.86, r: 0.72, mass: 2 }],
+    stars: [{ x: -1.4, y: 2.1 }, { x: 3.4, y: 0.2 }, { x: -0.6, y: -1.8 }],
+    recipient: { x: -0.6, y: -5.0, r: 1.35 },
+  },
+  solution: [{ tick: 155, do: { type: 'cut', id: 'rope-0' } }],
+});
+export const CATCH_PRACTICE = buildLevel({
+  id: 'rope-catch', name: 'Rope Catch', theme: 'gumdrop',
+  mechanics: ['cut', 'catch', 'stars'],
+  layout: {
+    treat: { x: -5.2, y: 3.8 },
+    ropes: [
+      { id: 'rope-0', x: -2.6, y: 5.8 },
+      { id: 'rope-1', x: 0.4, y: 3.6, catchRadius: 2.7 },
+    ],
+    stars: [{ x: -2.6, y: 2.5 }, { x: 0.6, y: 1.0 }, { x: 2.6, y: -1.8 }],
+    recipient: { x: 3.0, y: -5.0, r: 1.35 },
+  },
+  solution: [
+    { rightOf: -2.4, speedAbove: 2, do: { type: 'cut', id: 'rope-0' } },
+    { ropeAttached: 'rope-1', rightOf: 1.6, do: { type: 'cut', id: 'rope-1' } },
+  ],
+});
+export const FRIEND_PRACTICE = buildLevel({
+  id: 'friend-hideout', name: 'Friend Hideout', theme: 'gumdrop',
+  mechanics: ['cut', 'friend', 'stars'],
+  layout: {
+    treat: { x: -3.2, y: 3.6 },
+    ropes: [{ id: 'rope-0', x: 0, y: 6.2 }],
+    friend: { id: 'pip', x: -0.2, y: 2.1, r: 0.7 },
+    stars: [{ x: -1.8, y: 2.4 }, { x: 1.4, y: 2.5 }, { x: 2.8, y: -1.5 }],
+    recipient: { x: 3.1, y: -5.0, r: 1.3 },
+  },
+  solution: [{ rightOf: 1.3, do: { type: 'cut', id: 'rope-0' } }],
+});
+export const GADGET_PRACTICE = buildLevel({
+  id: 'odd-room', name: 'Odd Room', theme: 'clockwork',
+  mechanics: ['cut', 'gadget', 'stars', 'spikes'],
+  layout: {
+    treat: { x: -2.8, y: 4.4 },
+    ropes: [{ id: 'rope-0', x: -2.8, y: 6.8 }],
+    gadgets: [{ id: 'gadget-0', ax: -2.8, ay: 0.2, bx: 2.8, by: 3.8, r: 0.95 }],
+    spikes: [{ id: 'spike-0', x: -2.8, y: -3.6, r: 0.75 }],
+    stars: [{ x: -2.8, y: 2.2 }, { x: 2.8, y: 1.5 }, { x: 2.8, y: -1.5 }],
+    recipient: { x: 2.8, y: -5.0, r: 1.3 },
+  },
+  solution: [{ tick: 40, do: { type: 'cut', id: 'rope-0' } }],
+});
+export const BLOB_PRACTICE = buildLevel({
+  id: 'growing-blob', name: 'Growing Blob', theme: 'fizz',
+  mechanics: ['cut', 'blob', 'stars', 'spikes'],
+  layout: {
+    treat: { x: 0, y: 4.8 },
+    ropes: [{ id: 'rope-0', x: 0, y: 7.0 }],
+    blobs: [{ id: 'blob-0', x: 0, y: 3.2, mode: 'shrink', rate: 0.006, minR: 0.26 }],
+    spikes: [
+      { id: 'spike-0', x: -0.85, y: -1.8, r: 0.65 },
+      { id: 'spike-1', x: 0.85, y: -1.8, r: 0.65 },
+    ],
+    stars: [{ x: 0, y: 1.4 }, { x: 0, y: -1.8 }, { x: 0, y: -3.5 }],
+    recipient: { x: 0, y: -5.2, r: 1.3 },
+  },
+  solution: [{ tick: 40, do: { type: 'cut', id: 'rope-0' } }],
+});
+export const STREAM_PRACTICE = buildLevel({
+  id: 'stream-ride', name: 'Stream Ride', theme: 'gust',
+  mechanics: ['cut', 'stream', 'stars', 'spikes'],
+  layout: {
+    treat: { x: -3.8, y: 4.0 },
+    ropes: [{ id: 'rope-0', x: -3.8, y: 6.5 }],
+    streams: [{ id: 'stream-0', x: -4.2, y: 0.6, len: 8.8, w: 1.1, strength: 64, angles: [-35, 8, 35], aimIndex: 0 }],
+    spikes: [{ id: 'spike-0', x: -1.0, y: -3.2, r: 0.7 }],
+    stars: [{ x: -2.0, y: 0.9 }, { x: 0.6, y: 1.2 }, { x: 3.2, y: 1.5 }],
+    recipient: { x: 5.2, y: 1.3, r: 1.35 },
+  },
+  solution: [
+    { tick: 20, do: { type: 'aim', id: 'stream-0' } },
+    { tick: 40, do: { type: 'cut', id: 'rope-0' } },
+  ],
+});
+export const TWIN_PRACTICE = buildLevel({
+  id: 'twin-treats', name: 'Twin Treats', theme: 'gumdrop',
+  mechanics: ['cut', 'twin', 'stars'],
+  layout: {
+    treat: { x: -3.6, y: 3.4 },
+    treats: [
+      { id: 'treat-0', x: -3.6, y: 3.4 },
+      { id: 'treat-1', x: 3.6, y: 3.4 },
+    ],
+    ropes: [
+      { id: 'rope-0', x: -1.2, y: 6.0, treat: 0 },
+      { id: 'rope-1', x: 1.2, y: 6.0, treat: 1 },
+    ],
+    stars: [{ x: -1.2, y: 2.5 }, { x: 1.2, y: 2.5 }, { x: 0, y: -2.0 }],
+    recipient: { x: 0, y: -5.0, r: 1.4 },
+  },
+  solution: [
+    { tick: 120, do: { type: 'cut', id: 'rope-0' } },
+    { tick: 138, do: { type: 'cut', id: 'rope-1' } },
+  ],
+});
+export const PUDDLE_PRACTICE = buildLevel({
+  id: 'splash-helper', name: 'Splash Helper', theme: 'fizz',
+  mechanics: ['cut', 'puddle', 'stars'],
+  layout: {
+    treat: { x: -2.6, y: 4.2 },
+    ropes: [{ id: 'rope-0', x: -2.6, y: 6.6 }],
+    puddles: [{
+      id: 'puddle-0', x: -2.6, y: -0.4, w: 3.0, h: 0.9,
+      anchorX: -0.2, anchorY: 3.2, ropeLen: 3.8, r: 0.72,
+      kickX: 4.6, kickY: 2.2,
+    }],
+    stars: [{ x: -2.6, y: 1.8 }, { x: 0.4, y: 1.8 }, { x: -0.7, y: -3.1 }],
+    recipient: { x: 2.8, y: -4.8, r: 1.35 },
+  },
+  solution: [
+    { tick: 30, do: { type: 'cut', id: 'rope-0' } },
+    { helperReady: 'helper-rope-0', tick: 190, do: { type: 'cut', id: 'helper-rope-0' } },
+  ],
+});
+export const PRACTICE_BOARDS = [
+  MAGNET_PRACTICE,
+  POOL_PRACTICE,
+  BOULDER_PRACTICE,
+  CATCH_PRACTICE,
+  FRIEND_PRACTICE,
+  GADGET_PRACTICE,
+  BLOB_PRACTICE,
+  STREAM_PRACTICE,
+  TWIN_PRACTICE,
+  PUDDLE_PRACTICE,
+];
 export const CHALLENGES = CHALLENGES_RAW.map((c) => {
   const base = LEVELS.find((l) => l.id === c.base);
   if (!base) throw new Error('challenge references unknown level ' + c.base);
@@ -850,5 +1029,6 @@ export function levelById(id) {
   return LEVELS.find((l) => l.id === id)
       || TUTORIALS.find((l) => l.id === id)
       || CHALLENGES.find((l) => l.id === id)
+      || PRACTICE_BOARDS.find((l) => l.id === id)
       || null;
 }

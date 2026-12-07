@@ -1,0 +1,27 @@
+# Splash Pool practice board: first cut drops the treat into the shallow pool
+# where water catches and slows it; the second cut launches it back out to Morsel.
+# viewport 1280x800@1
+until 600 =Journey map
+frames 30
+click Practice
+until 240 =Splash Pool
+save pool-practice
+frames 10
+click =Splash Pool
+until 900 =Go!
+frames 100
+save pool-before-cut
+click =Snip rope-0
+frames 5
+expect Actions: 1
+frames 339
+save pool-slowed
+click =Snip rope-1
+frames 5
+expect Actions: 2
+until 1800 =Delivered!
+frames 15
+save pool-delivered
+click =Retry (R)
+until 900 =Go!
+frames 100

@@ -18,13 +18,16 @@ const SAMPLES: Record<string, string> = {
   "cut": "rope-snip", "bubble-attach": "bubble-attach", "bubble-pop": "bubble-pop", "fan": "fan-burst",
   "bumper": "bumper-boing", "star": "star-chime", "hazard": "hazard-clank", "delivered": "delivered-fanfare",
   "stalled": "stalled-wind-down", "time-up": "time-up-buzzer", "out": "out-fall", "errorBuzz": "error-buzz",
+  "splash": "bubble-attach", "boulder-hit": "bumper-boing", "rope-catch": "rope-snip",
+  "friend-found": "star-chime", "gadget": "bubble-pop", "blob-attach": "bubble-attach",
+  "stream-aim": "fan-burst", "puddle-helper": "bubble-attach", "treat-delivered": "star-chime",
 };
 const clips = new Map<string, AudioClip>();
 let suspended = false;
 
 /** Loads every clip at once and renders the pad (onStart). */
 export function start(): void {
-  for (const name of Object.values(SAMPLES)) {
+  for (const name of new Set(Object.values(SAMPLES))) {
     loadClip(`sfx/${name}.opus`).then((c) => { clips.set(name, c); }, (e: unknown) => { console.warn(`sfx ${name}: ${e instanceof Error ? e.message : String(e)}`); });
   }
   renderAmbience().then((c) => { ambClip = c; }, warn);

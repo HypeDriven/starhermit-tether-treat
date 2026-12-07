@@ -14,7 +14,10 @@ import { makeRng, hashHex } from './rng.js';
 export const CONTENT_VERSION = 1;
 export const BUILD_ID = 'tether-treat-1.0.0';
 
-export const MECHANICS = ['cut', 'multi-rope', 'stars', 'bubble', 'fan', 'bumper', 'spikes', 'slider'];
+export const MECHANICS = [
+  'cut', 'multi-rope', 'stars', 'bubble', 'fan', 'bumper', 'spikes', 'slider',
+  'magnet', 'pool', 'boulder', 'catch', 'friend', 'gadget', 'blob', 'stream', 'twin', 'puddle',
+];
 
 // ---------------------------------------------------------------------------
 // Themes (five visual themes; cosmetic only — never change rules or hazards)
@@ -95,7 +98,7 @@ export function validateLevelData(level) {
   const L = level.layout;
   if (!level.id || typeof level.id !== 'string') errors.push('missing id');
   if (!L) { errors.push('missing layout'); return errors; }
-  if (!L.treat) errors.push('missing treat');
+  if (!L.treat && !(Array.isArray(L.treats) && L.treats.length > 0)) errors.push('missing treat');
   if (!L.recipient) errors.push('missing recipient');
   if (!Array.isArray(L.ropes) || L.ropes.length === 0) errors.push('needs at least one rope');
   const sliderIds = new Set((L.sliders || []).map((s) => s.id));
@@ -106,19 +109,46 @@ export function validateLevelData(level) {
   for (const m of level.mechanics) if (!MECHANICS.includes(m)) errors.push('unknown mechanic ' + m);
   if ((L.stars || []).length > 5) errors.push('too many stars');
   const ids = new Set();
-  for (const coll of ['ropes', 'sliders', 'bubbles', 'fans', 'bumpers', 'spikes', 'stars']) {
+  for (const magnet of L.magnets || []) {
+    if (![magnet.x, magnet.y, magnet.radius].every(Number.isFinite) || magnet.radius <= 0 ||
+        !Number.isInteger(magnet.strength) || magnet.strength <= 0) errors.push('invalid magnet field');
+  }
+  for (const pool of L.pools || []) {
+    if (![pool.x, pool.y, pool.w, pool.h].every(Number.isFinite) || pool.w <= 0 || pool.h <= 0) errors.push('invalid splash pool');
+  }
+  for (const lg of L.ledges || []) {
+    if (![lg.x0, lg.y0, lg.x1, lg.y1].every(Number.isFinite)) errors.push('invalid ledge');
+  }
+  for (const bo of L.boulders || []) {
+    if (![bo.x, bo.y].every(Number.isFinite)) errors.push('invalid boulder');
+  }
+  for (const g of L.gadgets || []) {
+    if (![g.ax, g.ay, g.bx, g.by].every(Number.isFinite)) errors.push('invalid gadget');
+  }
+  for (const bl of L.blobs || []) {
+    if (![bl.x, bl.y].every(Number.isFinite)) errors.push('invalid blob');
+  }
+  for (const st of L.streams || []) {
+    if (![st.x, st.y].every(Number.isFinite)) errors.push('invalid stream');
+  }
+  for (const p of L.puddles || []) {
+    if (![p.x, p.y].every(Number.isFinite)) errors.push('invalid puddle');
+  }
+  for (const coll of ['ropes', 'sliders', 'bubbles', 'fans', 'bumpers', 'spikes', 'stars', 'magnets', 'pools', 'ledges', 'boulders', 'gadgets', 'blobs', 'streams', 'puddles']) {
     (L[coll] || []).forEach((e, i) => {
       const id = e.id || coll + '-' + i;
       if (ids.has(id)) errors.push('duplicate id ' + id);
       ids.add(id);
     });
   }
+  const puddleRopeIds = new Set((L.puddles || []).map((p, i) => p.ropeId || ('helper-rope-' + i)));
   for (const s of level.solution) {
     if (!s.do || !s.do.type || !s.do.id) { errors.push('solution step missing action'); continue; }
-    const coll = { cut: 'ropes', pop: 'bubbles', fan: 'fans' }[s.do.type];
+    const coll = { cut: 'ropes', pop: 'bubbles', fan: 'fans', aim: 'streams' }[s.do.type];
     if (!coll) { errors.push('solution step bad type ' + s.do.type); continue; }
     const list = L[coll] || [];
-    const found = list.some((e, i) => (e.id || coll.slice(0, -1) + '-' + i) === s.do.id);
+    const found = list.some((e, i) => (e.id || coll.slice(0, -1) + '-' + i) === s.do.id)
+      || (s.do.type === 'cut' && puddleRopeIds.has(s.do.id));
     if (!found) errors.push('solution references missing ' + s.do.id);
   }
   if (level.par.actions < level.solution.length) errors.push('par.actions below solution length');
@@ -153,6 +183,14 @@ export function triggerMet(trig, state) {
     if (!s) return false;
     const dir = trig.sliderDir || 1;
     if (dir >= 0 ? s.x < w2s(trig.sliderX) : s.x > w2s(trig.sliderX)) return false;
+  }
+  if (trig.ropeAttached !== undefined) {
+    const r = state.ropes.find((rp) => rp.id === trig.ropeAttached);
+    if (!r || r.attached === false) return false;
+  }
+  if (trig.helperReady !== undefined) {
+    const r = state.ropes.find((rp) => rp.id === trig.helperReady);
+    if (!r || r.cut) return false;
   }
   return true;
 }
@@ -534,6 +572,30 @@ export function unlockedCosmetics(totalStars) {
     out[slot] = COSMETICS[slot].filter((c) => totalStars >= c.stars).map((c) => c.id);
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Hidden Friends (journal collectibles found in boards and carried home)
+// ---------------------------------------------------------------------------
+export const FRIENDS = [
+  { id: 'pip', name: 'Pip', note: 'Hides near swinging ropes and loves cherry stripes.', color: '#ff8ec7' },
+  { id: 'nib', name: 'Nib', note: 'Floats beside soap bubbles and giggles when they pop.', color: '#78e6ff' },
+  { id: 'puff', name: 'Puff', note: 'Perches in gentle updrafts and rides every gust.', color: '#c4f584' },
+  { id: 'tumble', name: 'Tumble', note: 'Curls up behind drum bumpers for a cozy bounce.', color: '#ffc072' },
+  { id: 'sprocket', name: 'Sprocket', note: 'Naps by moving rails until a treat swings past.', color: '#cfa8ff' },
+];
+
+/** Optional Second Wish unlocked after earning three stars on a Journey board. */
+export function wishForLevel(level) {
+  if (!level || !level.world) return null;
+  const starCount = (level.layout && Array.isArray(level.layout.stars) ? level.layout.stars.length : 0);
+  const actions = Math.max(1, (level.solution || []).length || (level.par ? level.par.actions : 1));
+  return {
+    kind: actions === 1 ? 'one-cut' : 'par-stars',
+    moveLimit: actions,
+    requireStars: starCount,
+    noUndo: true,
+  };
 }
 
 // ---------------------------------------------------------------------------

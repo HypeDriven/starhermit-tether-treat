@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readForeign, mergeSave, normalize, sameSave, pickOptions, emptySave } from '../js/save.js';
 import { Session } from '../js/session.js';
 import { levelById } from '../js/levels.js';
+import { encodeBoard, defaultDraft } from '../js/maker.js';
 
 test('reads the browser build cloud slot ({ savedAt, progress })', () => {
   const doc = readForeign(JSON.stringify({ savedAt: 1, progress: { levels: { j01: { completed: true, stars: 3, bestScore: 800 } }, tutorialsDone: ['learn-1'], cosmetics: { treat: 'choco' } } }));
@@ -34,4 +35,18 @@ test('a lesson step met by the action itself advances at once (Learn 5: fan on, 
   s.dispatch('fan', 'fan-0', true);
   assert.equal(s.tutorialIndex, 1);
   assert.deepEqual(s.legalActions().map((a) => a.type), ['cut']);
+});
+test('merges friendsFound, wishesDone and customBoards while staying backward compatible', () => {
+  const code = encodeBoard(defaultDraft());
+  const a = { progress: { friendsFound: ['pip'], wishesDone: ['j01'], customBoards: [{ id: 'b1', name: 'A', code, savedAt: 10 }] } };
+  const b = { progress: { friendsFound: ['nib'], wishesDone: ['j02'], customBoards: [{ id: 'b2', name: 'B', code, savedAt: 20 }] } };
+  const m = mergeSave(a, b, 'local').progress;
+  assert.deepEqual(m.friendsFound.sort(), ['nib', 'pip']);
+  assert.deepEqual(m.wishesDone.sort(), ['j01', 'j02']);
+  assert.equal(m.customBoards.length, 2);
+  assert.equal(m.customBoards[0].id, 'b2');
+  const legacy = normalize({ progress: { levels: { j01: { completed: true, stars: 3, bestScore: 800 } } } }).progress;
+  assert.deepEqual(legacy.friendsFound, []);
+  assert.deepEqual(legacy.wishesDone, []);
+  assert.deepEqual(legacy.customBoards, []);
 });

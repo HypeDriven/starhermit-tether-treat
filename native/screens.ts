@@ -32,14 +32,15 @@ import { frame } from "starhermit:engine";
 import { bindings, primaryPointer, requestRebind } from "starhermit:input";
 import * as draw from "starhermit:draw";
 import * as ui from "starhermit:ui";
-import { Content, Levels, type Level } from "./game.ts";
+import { Content, Levels, Maker, type Level } from "./game.ts";
 import { S, T, levelName, playerName, tn } from "./i18n.ts";
 import * as platform from "./platform.ts";
 import * as render from "./render.ts";
 import { token } from "./style.ts";
 import {
-  actionLabel, app, closeScreen, doAction, fresh, goTitle, hint, invite, later, legalActions, next, open, pauseToggle, resetTutorials,
-  restart, resume, showScores, signIn, skip, startMode, undo, type Screen,
+  actionLabel, app, closeScreen, doAction, fresh, goTitle, hint, invite, later, legalActions,
+  makerCopyCode, makerDeleteSaved, makerLoadCode, makerPlay, makerSave, next, open, openMaker,
+  pauseToggle, resetTutorials, restart, resume, showScores, signIn, skip, startMode, startWish, undo, type Screen,
 } from "./main.ts";
 
 // ------------------------------------------------------------------ layout (css/style.css)
@@ -176,10 +177,14 @@ function hud(L: Layout): void {
     const parts: string[] = [];
     const got = st.stars.filter((x) => x.got).length;
     parts.push(T("hudStars", { got, total: st.stars.length }));
+    if (st.treats && st.treats.length > 1) {
+      const deliv = st.treats.filter((t) => t.delivered).length;
+      parts.push(T("hudTreats", { got: deliv, total: st.treats.length }));
+    }
     if (st.moveLimit) parts.push(T("movesLeft", { n: Math.max(0, st.moveLimit - st.actionsUsed) }));
     else parts.push(st.parActions ? T("actionsPar", { n: st.actionsUsed, par: st.parActions }) : T("actionsUsed", { n: st.actionsUsed }));
     if (st.timeLimitTicks) parts.push(T("timeLeft", { s: Math.max(0, (st.timeLimitTicks - st.tick) / 120).toFixed(1) }));
-    let obj = T("objective");
+    let obj = app.wishMode ? T("wishObjective") : T("objective");
     if (st.requireStars) obj += T("objectiveStars", { n: st.requireStars });
     if (s.level.mastery) obj += T("objectiveMastery");
     const iw = b.w - 24;
@@ -281,13 +286,13 @@ function overlay(L: Layout): void {
     // Escape / the backdrop: back to where the screen came from
     if (o === "pause") later(resume);
     else if (o === "settings" && app.settingsFromPause) later(() => { app.settingsFromPause = false; open("pause", "btn-resume"); });
-    else if (o === "journey" || o === "challenges" || o === "practice" || o === "scores" || o === "settings" || o === "help") later(goTitle);
+    else if (o === "journey" || o === "challenges" || o === "practice" || o === "scores" || o === "settings" || o === "help" || o === "journal" || o === "maker") later(goTitle);
   }
 }
 function screenLabel(o: NonNullable<Screen>): string {
   const k: Record<string, string> = {
     title: "scrTitle", journey: "scrJourney", challenges: "scrChallenges", practice: "scrPractice", scores: "scrLeaderboard",
-    settings: "scrSettings", help: "scrHelp", results: "scrResults", pause: "scrPaused",
+    settings: "scrSettings", help: "scrHelp", results: "scrResults", pause: "scrPaused", journal: "scrJournal", maker: "scrMaker",
   };
   return T(k[o]!);
 }
@@ -302,6 +307,8 @@ function buildScreen(o: NonNullable<Screen>, w: number, L: Layout): void {
     case "help": helpScreen(w, L); break;
     case "results": resultsScreen(w); break;
     case "pause": pauseScreen(w); break;
+    case "journal": journalScreen(w); break;
+    case "maker": makerScreen(w); break;
   }
 }
 function shell(title: string, sub: string | null, w: number, id: string): void {
@@ -364,6 +371,8 @@ function titleScreen(w: number): void {
   ], w);
   const row: Btn[] = [
     { id: "btn-map", text: T("journeyMap"), act: () => open("journey") },
+    { id: "btn-journal", text: T("friendJournal"), act: () => open("journal") },
+    { id: "btn-maker", text: T("boardMaker"), act: openMaker },
     { id: "btn-settings", text: T("settings"), act: () => { app.settingsFromPause = false; open("settings"); } },
     { id: "btn-help", text: T("help"), act: () => open("help") },
   ];
@@ -377,6 +386,10 @@ function journeyScreen(w: number): void {
   const progress = platform.progress();
   shell(T("journey"), T("journeySub"), w, "journey");
   back(w);
+  const anyThreeStar = Levels.LEVELS.some((l) => (progress.levels[l.id]?.stars ?? 0) >= 3);
+  if (anyThreeStar) {
+    toggleRow("chk-wish-mode", T("wishModeToggle"), app.journeyWishToggle, w, (v) => { app.journeyWishToggle = v; });
+  }
   const done = (id: string): boolean => !!progress.levels[id]?.completed;
   for (const wd of Levels.WORLDS) {
     const theme = Content.THEMES[wd.theme]!;
@@ -396,13 +409,17 @@ function journeyScreen(w: number): void {
   }
 }
 function stageButton(lv: Level, i: number, stages: Level[], world: number, done: (id: string) => boolean): void {
-  const rec = platform.progress().levels[lv.id];
+  const prog = platform.progress();
+  const rec = prog.levels[lv.id];
   const prevDone = i === 0
     ? (world === 1 || Levels.LEVELS.filter((l) => l.world === world - 1).every((l) => done(l.id)))
     : done(stages[i - 1]!.id);
   const locked = !prevDone && !rec?.completed;
   const completed = !!rec?.completed;
-  const stars = rec ? "★".repeat(rec.stars) + "☆".repeat(Math.max(0, 3 - rec.stars)) : locked ? "🔒" : "···";
+  const wishDone = prog.wishesDone.includes(lv.id);
+  const hasThree = (rec?.stars ?? 0) >= 3;
+  const wishMark = wishDone ? "✦" : hasThree ? "✧" : "";
+  const stars = rec ? "★".repeat(rec.stars) + "☆".repeat(Math.max(0, 3 - rec.stars)) + wishMark : locked ? "🔒" : "···";
   const name = levelName(lv) + (locked ? T("locked") : "") + (lv.mastery ? T("masteryTag") : "");
   const pressed = ui.style(__l10nStyle(completed ? `stage-done-${world}` : `stage-${world}`)).id(`stage-${lv.id}`).button(name, {
     disabled: locked,
@@ -416,7 +433,12 @@ function stageButton(lv: Level, i: number, stages: Level[], world: number, done:
       }, { width: 60, align: "center", spacing: 0 });
     },
   });
-  if (pressed && fresh() && !locked) later(() => startMode("journey", lv.id));
+  if (pressed && fresh() && !locked) {
+    later(() => {
+      if (app.journeyWishToggle && hasThree) startWish(lv);
+      else startMode("journey", lv.id);
+    });
+  }
 }
 
 function challengesScreen(w: number): void {
@@ -444,12 +466,31 @@ function challengesScreen(w: number): void {
   }, { spacing: 8, width: w });
 }
 
+const PRACTICE_HELP: Record<string, string> = {
+  "magnet-bend": "helpMagnetText",
+  "splash-pool": "helpPoolText",
+  "boulder-shove": "helpBoulderText",
+  "rope-catch": "helpCatchText",
+  "friend-hideout": "helpFriendText",
+  "growing-blob": "helpBlobText",
+  "stream-ride": "helpStreamText",
+  "twin-treats": "helpTwinText",
+  "splash-helper": "helpPuddleText",
+};
 function practiceScreen(w: number): void {
   shell(T("practice"), T("practiceSubtitle"), w, "practice");
   back(w);
   flow("practice-row", ["easy", "medium", "hard"].map((d) => ({
     id: `btn-diff-${d}`, text: T("diff" + d[0]!.toUpperCase() + d.slice(1)), act: () => startMode("practice", d),
   })), w);
+  para(T("practiceToys"), w, "h3", "practice-toys-h");
+  for (const board of Levels.PRACTICE_BOARDS) {
+    const helpKey = PRACTICE_HELP[board.id];
+    ui.column(`prac-${board.id}`, () => {
+      flow(`prac-${board.id}-start`, [{ id: `btn-prac-${board.id}`, text: levelName(board), act: () => startMode("practice", board.id) }], w);
+      if (helpKey) para(T(helpKey), w, "dim", `prac-${board.id}-help`);
+    }, { spacing: 6, width: w, padding: { top: 8 } });
+  }
 }
 
 function scoresScreen(w: number): void {
@@ -531,7 +572,10 @@ function keysFor(action: string): string {
   try { list = bindings(action).filter((b) => b.device === "keyboard").map((b) => GLYPH[b.label] ?? b.label); } catch { /* not yet */ }
   return [...new Set(list)].join(" / ") || "—";
 }
-const MECHANIC_HELP = ["helpCut", "helpStars", "helpBubble", "helpFan", "helpBumper", "helpSpikes", "helpSlider"];
+const MECHANIC_HELP = [
+  "helpCut", "helpStars", "helpBubble", "helpFan", "helpBumper", "helpSpikes", "helpSlider",
+  "helpMagnet", "helpPool", "helpBoulder", "helpCatch", "helpFriend", "helpBlob", "helpStream", "helpTwin", "helpPuddle",
+];
 function helpScreen(w: number, L: Layout): void {
   shell(T("howToPlay"), T("howToPlaySub"), w, "help");
   back(w);
@@ -573,6 +617,7 @@ function scoreLabel(c: { key: string; count?: number }): string {
   switch (c.key) {
     case "stars": return T("scStars", { n: c.count ?? 0 });
     case "delivery": return T("scDelivery");
+    case "friend": return T("scFriend");
     case "actions": return T("scActions", { n: c.count ?? 0 });
     case "time": return T("scTime", { n: c.count ?? 0 });
     default: return c.key;
@@ -600,6 +645,11 @@ function resultsScreen(w: number): void {
   if (level.par?.seconds) facts.push(T("parSeconds", { par: level.par.seconds, secs: (score.ticks / 120).toFixed(1) }));
   if (r.savedLocal) facts.push(T("savedLocal"));
   if (facts.length) para(facts.join(" "), w, "dim", "results-facts");
+  if (r.wishGranted) para("✦ " + T("wishGranted"), w, "ach", "results-wish-granted");
+  if (r.friendHome) {
+    const f = Content.FRIENDS.find((x) => x.id === r.friendHome);
+    para("★ " + T("friendBroughtHome", { name: f ? tn("friends", `${f.id}.0`, f.name) : r.friendHome }), w, "ach", "results-friend");
+  }
   for (const key of r.achievements) {
     const a = Content.ACHIEVEMENTS.find((x) => x.key === key);
     const text = a ? [tn("achievements", `${key}.0`, a.name), tn("achievements", `${key}.1`, a.desc)] as const : null;
@@ -607,7 +657,9 @@ function resultsScreen(w: number): void {
   }
   if (r.lb) para(S(r.lb.key, r.lb.vars), w, "dim", "results-lb");
   const row: Btn[] = [{ id: "btn-retry", text: T("retry"), act: restart }];
-  if (r.nextLabel) row.push({ id: "btn-next", text: T(r.nextLabel), style: "btn-primary", act: next });
+  if (r.canWish) row.push({ id: "btn-wish", text: T("trySecondWish"), style: "btn-primary", act: () => startWish(level) });
+  if (r.nextLabel) row.push({ id: "btn-next", text: T(r.nextLabel), style: r.canWish ? "btn" : "btn-primary", act: next });
+  if (r.fromMaker) row.push({ id: "btn-back-maker", text: T("backToMaker"), act: openMaker });
   row.push({ id: "btn-modes", text: T("modeSelect"), style: "btn-ghost", act: goTitle });
   flow("results-row", row, w);
 }
@@ -618,10 +670,108 @@ function pauseScreen(w: number): void {
   ui.column("pause-col", () => {
     button({ id: "btn-resume", text: T("resume"), style: "btn-primary", act: resume, width: w });
     button({ id: "btn-pause-restart", text: T("restart"), act: restart, width: w });
+    if (app.mode === "custom") button({ id: "btn-pause-maker", text: T("backToMaker"), act: openMaker, width: w });
     button({ id: "btn-pause-settings", text: T("settings"), act: () => { app.settingsFromPause = true; open("settings", "btn-settings-back"); }, width: w });
     button({ id: "btn-quit", text: T("quitToTitle"), style: "btn-ghost", act: goTitle, width: w });
   }, { spacing: 8, width: w });
   void bw;
+}
+
+function journalScreen(w: number): void {
+  const found = platform.progress().friendsFound ?? [];
+  shell(T("friendJournal"), T("journalSub", { n: found.length, total: Content.FRIENDS.length }), w, "journal");
+  back(w);
+  ui.column("journal-list", () => {
+    for (const f of Content.FRIENDS) {
+      const has = found.includes(f.id);
+      const name = tn("friends", `${f.id}.0`, f.name);
+      const note = has ? tn("friends", `${f.id}.1`, f.note) : T("friendHidden");
+      ui.column(`fr-${f.id}`, () => {
+        para((has ? "★ " : "☆ ") + name, w - 32, "h3", `fr-${f.id}-h`, has ? f.color : undefined);
+        para(note, w - 32, has ? "text" : "dim", `fr-${f.id}-p`);
+      }, { style: "helpcard", width: w, spacing: 4 });
+    }
+  }, { spacing: 10, width: w });
+}
+
+function makerScreen(w: number): void {
+  const m = app.maker;
+  const d = m.draft;
+  shell(T("boardMaker"), T("makerSub"), w, "maker");
+  back(w);
+  para(T("makerNameLabel"), w, "dim", "maker-name-lbl");
+  d.name = ui.textField("maker-name", d.name, { width: Math.min(w, 380), maxChars: 32, placeholder: T("makerNameLabel") });
+  const themes = Content.THEME_ORDER;
+  const curTheme = Content.THEMES[d.theme] ?? Content.THEMES.gumdrop!;
+  flow("maker-presets", [
+    {
+      id: "btn-maker-theme", text: T("makerTheme", { name: curTheme.name }), style: "btn-sm",
+      act: () => { d.theme = themes[(themes.indexOf(d.theme) + 1) % themes.length]!; },
+    },
+    ...Maker.MAKER_PRESETS.map((p) => ({
+      id: `btn-preset-${p.id}`, text: T("preset" + p.id[0]!.toUpperCase() + p.id.slice(1)), style: "btn-sm",
+      act: () => { m.draft = p.draft(); m.code = Maker.encodeBoard(m.draft) ?? ""; },
+    })),
+  ], w);
+
+  para(T("makerCursor", { x: m.cx, y: m.cy }), w, "text", "maker-cursor");
+  flow("maker-pos", [
+    { id: "btn-cx-dec", text: "X −", style: "btn-sm", act: () => { m.cx = Math.max(-8, m.cx - 1); } },
+    { id: "btn-cx-inc", text: "X +", style: "btn-sm", act: () => { m.cx = Math.min(8, m.cx + 1); } },
+    { id: "btn-cy-dec", text: "Y −", style: "btn-sm", act: () => { m.cy = Math.max(-5, m.cy - 1); } },
+    { id: "btn-cy-inc", text: "Y +", style: "btn-sm", act: () => { m.cy = Math.min(7, m.cy + 1); } },
+  ], w);
+
+  flow("maker-add", [
+    { id: "btn-add-rope", text: T("makerAddRope"), style: "btn-sm", act: () => { if (d.ropes.length < 6) d.ropes.push({ x: m.cx, y: m.cy }); } },
+    { id: "btn-add-star", text: T("makerAddStar"), style: "btn-sm", act: () => { if (d.stars.length < 5) d.stars.push({ x: m.cx, y: m.cy }); } },
+    { id: "btn-add-bubble", text: T("makerAddBubble"), style: "btn-sm", act: () => { if (d.bubbles.length < 6) d.bubbles.push({ x: m.cx, y: m.cy }); } },
+    { id: "btn-add-bumper", text: T("makerAddBumper"), style: "btn-sm", act: () => { if (d.bumpers.length < 6) d.bumpers.push({ x: m.cx, y: m.cy }); } },
+    { id: "btn-add-spike", text: T("makerAddSpike"), style: "btn-sm", act: () => { if (d.spikes.length < 6) d.spikes.push({ x: m.cx, y: m.cy }); } },
+    { id: "btn-add-pool", text: T("makerAddPool"), style: "btn-sm", act: () => { if (d.pools.length < 6) d.pools.push({ x: m.cx, y: m.cy, w: 5, h: 1.8 }); } },
+    { id: "btn-set-treat", text: T("makerSetTreat"), style: "btn-sm", act: () => { d.treat = { x: m.cx, y: m.cy }; } },
+    { id: "btn-set-morsel", text: T("makerSetMorsel"), style: "btn-sm", act: () => { d.recipient = { x: m.cx, y: m.cy }; } },
+    {
+      id: "btn-maker-pop", text: T("makerUndoPiece"), style: "btn-sm",
+      act: () => {
+        if (d.pools.length) d.pools.pop();
+        else if (d.spikes.length) d.spikes.pop();
+        else if (d.bumpers.length) d.bumpers.pop();
+        else if (d.bubbles.length) d.bubbles.pop();
+        else if (d.stars.length) d.stars.pop();
+        else if (d.ropes.length > 1) d.ropes.pop();
+      },
+    },
+  ], w);
+
+  para(T("makerCounts", { ropes: d.ropes.length, stars: d.stars.length, extras: d.bubbles.length + d.bumpers.length + d.spikes.length + d.pools.length }), w, "dim", "maker-counts");
+
+  flow("maker-actions", [
+    { id: "btn-maker-play", text: T("makerPlay"), style: "btn-primary", act: makerPlay },
+    { id: "btn-maker-save", text: T("makerSave"), act: makerSave },
+    { id: "btn-maker-copy", text: T("makerCopy"), act: makerCopyCode },
+  ], w);
+  if (m.code) para(m.code, w, "dim", "maker-share-code");
+
+  para(T("makerImportLabel"), w, "h3", "maker-import-h");
+  m.importCode = ui.textField("maker-import", m.importCode, { width: Math.min(w, 480), maxChars: 600, placeholder: "TT1:..." });
+  flow("maker-import-row", [
+    { id: "btn-maker-load", text: T("makerLoadPlay"), style: "btn-sm-primary", act: () => makerLoadCode(m.importCode, true) },
+  ], w);
+
+  const saved = platform.progress().customBoards ?? [];
+  if (saved.length) {
+    para(T("makerSavedList"), w, "h3", "maker-saved-h");
+    ui.column("maker-saved-col", () => {
+      for (const b of saved) {
+        flow(`saved-${b.id}`, [
+          { id: `btn-saved-play-${b.id}`, text: b.name, style: "btn-sm-primary", act: () => makerLoadCode(b.code, true) },
+          { id: `btn-saved-edit-${b.id}`, text: T("makerEdit"), style: "btn-sm", act: () => makerLoadCode(b.code, false) },
+          { id: `btn-saved-del-${b.id}`, text: T("makerDelete"), style: "btn-sm", act: () => makerDeleteSaved(b.id) },
+        ], w);
+      }
+    }, { spacing: 6, width: w });
+  }
 }
 export { closeScreen };
 

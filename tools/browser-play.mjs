@@ -45,8 +45,8 @@ const views = [
   { name: 'landscape', viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 },
 ];
 
-const { launchChrome } = await import('/home/albert/games/tools/gpu-chrome.mjs');
-const { browser, gpu, close } = await launchChrome(chromium);
+const { launch } = await import('./chrome.mjs');
+const { browser, gpu, close } = await launch(chromium);
 console.log(`# chrome on ${gpu}`);
 let failed = false;
 for (const v of views.filter((x) => !process.env.VIEWS || process.env.VIEWS.split(',').includes(x.name))) {

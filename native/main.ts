@@ -21,7 +21,7 @@ import { onAction, onPointerButton, onPointerMove, onTouch, vibrate } from "star
 import * as ui from "starhermit:ui";
 import { fonts } from "starhermit:canvas";
 import { onSessionEnded, requestSignIn } from "starhermit:platform";
-import { Content, Levels, Rules, SaveModel, SessionClass, type Action, type GameEvent, type Level, type Score, type Session } from "./game.ts";
+import { Content, Levels, Maker, Rules, SaveModel, SessionClass, type Action, type BoardDraft, type GameEvent, type Level, type Score, type Session } from "./game.ts";
 import * as audio from "./audio.ts";
 import { S, T, coachText } from "./i18n.ts";
 import * as platform from "./platform.ts";
@@ -30,11 +30,12 @@ import * as render from "./render.ts";
 import { drawScreens } from "./screens.ts";
 import { applyTokens, initStyles } from "./style.ts";
 
-export type Screen = "title" | "journey" | "challenges" | "practice" | "scores" | "settings" | "help" | "pause" | "results" | null;
+export type Screen = "title" | "journey" | "challenges" | "practice" | "scores" | "settings" | "help" | "pause" | "results" | "journal" | "maker" | null;
 export type Phase = "title" | "countdown" | "active" | "paused" | "resolving" | "results";
 export interface Results {
   score: Score & { reason: string | null }; level: Level; won: boolean; achievements: string[];
   nextLabel: string | null; savedLocal: boolean; lb: { key: string; vars?: Record<string, string | number> } | null;
+  friendHome?: string | null; wishGranted?: boolean; canWish?: boolean; fromMaker?: boolean;
 }
 export interface BoardData { entries?: platform.Entry[]; error?: boolean; local?: { total: number; levelId: string; delivered: boolean }[] }
 
@@ -48,6 +49,15 @@ export const app = {
   session: null as Session | null,
   level: null as Level | null,
   mode: "journey",
+  wishMode: false,
+  journeyWishToggle: false,
+  maker: {
+    draft: Maker.defaultDraft() as BoardDraft,
+    cx: 0,
+    cy: 2,
+    code: "",
+    importCode: "",
+  },
   prevTreat: { x: 0, y: 0 },
   countdown: null as number | null,
   cdIndex: 0,
@@ -111,6 +121,7 @@ export function startMode(mode: string, arg?: string): void {
   const progress = platform.progress();
   let level: Level | null = null;
   let ranked = false;
+  app.wishMode = false;
   switch (mode) {
     case "journey":
       level = arg ? Levels.levelById(arg) : Levels.LEVELS.find((l) => !progress.levels[l.id]?.completed) ?? Levels.LEVELS[0]!;
@@ -123,11 +134,13 @@ export function startMode(mode: string, arg?: string): void {
       ranked = true;
       if (!level) { toast(T("dailyUnavailable")); return; }
       break;
-    case "practice":
+    case "practice": {
       if (!arg) { open("practice"); return; }
-      level = Content.generatePracticeLevel(arg, Math.floor(Math.random() * 1e9));
+      const authored = Levels.PRACTICE_BOARDS.find((b) => b.id === arg) ?? null;
+      level = authored ?? Content.generatePracticeLevel(arg, Math.floor(Math.random() * 1e9));
       if (!level) { toast(T("practiceFailed")); return; }
       break;
+    }
     case "challenge":
       if (!arg) { open("challenges"); return; }
       level = Levels.levelById(arg);
@@ -138,6 +151,65 @@ export function startMode(mode: string, arg?: string): void {
   if (!level) { toast(T("stageNotFound")); return; }
   app.mode = mode;
   startRound(level, ranked);
+}
+/** Launch a cleared 3-star Journey board's optional Second Wish. */
+export function startWish(level: Level): void {
+  const wish = Content.wishForLevel(level);
+  if (!wish) return;
+  app.mode = "journey";
+  app.wishMode = true;
+  const wishLevel: Level = {
+    ...level,
+    modifiers: { ...level.modifiers, moveLimit: wish.moveLimit, requireStars: wish.requireStars, noUndo: wish.noUndo },
+  };
+  startRound(wishLevel, false);
+}
+export function openMaker(): void {
+  app.maker.code = Maker.encodeBoard(app.maker.draft) ?? "";
+  open("maker");
+}
+export function makerPlay(): void {
+  const res = Maker.draftToLevel(app.maker.draft);
+  if (!res.ok) { toast(T("makerInvalid")); return; }
+  app.mode = "custom";
+  app.wishMode = false;
+  startRound(res.level, false);
+}
+export function makerSave(): void {
+  const code = Maker.encodeBoard(app.maker.draft);
+  const res = code ? Maker.decodeBoard(code) : null;
+  if (!code || !res || !res.ok) { toast(T("makerInvalid")); return; }
+  app.maker.code = code;
+  const p = platform.progress();
+  const list = (p.customBoards ?? []).filter((b) => b.id !== res.level.id);
+  list.unshift({ id: res.level.id, name: res.draft.name, code, savedAt: Date.now() });
+  p.customBoards = list.slice(0, 20);
+  platform.persist();
+  toast(T("makerSaved"));
+}
+export function makerCopyCode(): void {
+  const code = Maker.encodeBoard(app.maker.draft);
+  if (!code) { toast(T("makerInvalid")); return; }
+  app.maker.code = code;
+  try { clipboard.writeText(code); toast(T("makerCopied")); } catch { toast(code); }
+}
+export function makerLoadCode(code: string, playNow = true): void {
+  const res = Maker.decodeBoard(code);
+  if (!res.ok) { toast(T("makerBadCode")); return; }
+  app.maker.draft = res.draft;
+  app.maker.code = code.trim();
+  app.maker.importCode = "";
+  toast(T("makerLoaded"));
+  if (playNow) {
+    app.mode = "custom";
+    app.wishMode = false;
+    startRound(res.level, false);
+  }
+}
+export function makerDeleteSaved(id: string): void {
+  const p = platform.progress();
+  p.customBoards = (p.customBoards ?? []).filter((b) => b.id !== id);
+  platform.persist();
 }
 /** main.js startRound: preparing → countdown → active. */
 export function startRound(level: Level, ranked: boolean): void {
@@ -265,8 +337,9 @@ export function hint(): void {
   if (!s || app.phase !== "active") return;
   const h = s.hint();
   if (!h) { announce(T("noHint")); return; }
-  render.setHighlight(h.action.type === "cut" ? "rope" : h.action.type, h.action.id, "hint");
-  const key = h.action.type === "cut" ? "hintSnip" : h.action.type === "pop" ? "hintPop" : "hintFan";
+  const kindOf = (t: Action["type"]): string => t === "cut" ? "rope" : t === "aim" ? "stream" : t;
+  render.setHighlight(kindOf(h.action.type), h.action.id, "hint");
+  const key = h.action.type === "cut" ? "hintSnip" : h.action.type === "pop" ? "hintPop" : h.action.type === "aim" ? "hintAim" : "hintFan";
   announce(T(key, { id: h.action.id }) + (h.authored ? "" : T("hintGuess")));
 }
 export function restart(): void {
@@ -303,7 +376,7 @@ export function cycleFocus(dir: number): void {
   if (!actions.length) return;
   app.focusIndex = ((app.focusIndex + dir) % actions.length + actions.length) % actions.length;
   const a = actions[app.focusIndex]!;
-  render.setHighlight(a.type === "cut" ? "rope" : a.type, a.id, "focus");
+  render.setHighlight(a.type === "cut" ? "rope" : a.type === "aim" ? "stream" : a.type, a.id, "focus");
   announce(T("focusedAction", { action: actionLabel(a) }));
 }
 function confirmFocus(): void {
@@ -314,6 +387,7 @@ function confirmFocus(): void {
 export function actionLabel(a: Action): string {
   if (a.type === "cut") return T("actSnip", { id: a.id });
   if (a.type === "pop") return T("actPop", { id: a.id });
+  if (a.type === "aim") return T("actAim", { id: a.id });
   return T(a.on ? "actFanOn" : "actFanOff", { id: a.id });
 }
 
@@ -334,6 +408,16 @@ function finishRound(): void {
   if (mode === "journey" || mode === "challenge") {
     SaveModel.recordLevelResult(progress, level.id, { completed: won, stars: score.stars, score: score.total });
     if (won) progress.lastLevel = level.id;
+  }
+  let wishGranted = false;
+  if (mode === "journey" && app.wishMode && won) {
+    if (!progress.wishesDone.includes(level.id)) progress.wishesDone.push(level.id);
+    wishGranted = true;
+  }
+  let friendHome: string | null = null;
+  if (won && score.friendFound) {
+    friendHome = score.friendFound;
+    if (!progress.friendsFound.includes(score.friendFound)) progress.friendsFound.push(score.friendFound);
   }
   if (mode === "learn" && won && !progress.tutorialsDone.includes(level.id)) progress.tutorialsDone.push(level.id);
   if (mode === "daily") {
@@ -356,7 +440,12 @@ function finishRound(): void {
     nextLabel = mode === "learn" ? "nextLesson" : "nextStage";
     app.nextTarget = list[idx + 1]!;
   }
-  const r: Results = { score: { ...score, reason: s.state.reason }, level, won, achievements, nextLabel, savedLocal, lb: null };
+  const canWish = mode === "journey" && !app.wishMode && !!Content.wishForLevel(level)
+    && (progress.levels[level.id]?.stars ?? 0) >= 3 && !progress.wishesDone.includes(level.id);
+  const r: Results = {
+    score: { ...score, reason: s.state.reason }, level, won, achievements, nextLabel, savedLocal, lb: null,
+    friendHome, wishGranted, canWish, fromMaker: mode === "custom",
+  };
   app.results = r;
   // Signed in: Journey, Daily and Challenge rounds post their total to the high-score board; the results show the rank.
   if (platform.signedIn() && ["journey", "daily", "challenge"].includes(mode)) {
@@ -372,6 +461,7 @@ function finishRound(): void {
   open("results", nextLabel ? "btn-next" : "btn-retry");
 }
 export function next(): void {
+  app.wishMode = false;
   if (app.nextTarget && app.session) startRound(app.nextTarget, app.session.ranked);
   else goTitle();
 }
@@ -426,7 +516,7 @@ onAction((e) => {
 
 // ------------------------------------------------------------------ pointer and touch on the board (input.js _bindPointer)
 const TAP_MAX_DIST = 12, TAP_MAX_TIME = 0.4;
-const ACTION_OF: Record<string, string> = { rope: "cut", bubble: "pop", fan: "fan" };
+const ACTION_OF: Record<string, string> = { rope: "cut", bubble: "pop", fan: "fan", stream: "aim" };
 type PEv = { kind: "down" | "move" | "up"; x: number; y: number; ui: boolean; touch: boolean };
 const queue: PEv[] = [];
 let down: { x: number; y: number; t: number; sx: number; sy: number } | null = null;
@@ -529,8 +619,8 @@ onStart(async () => {
   audio.start();
   render.setReducedMotion(preferences().reducedMotion);
   applyLook();
-  // the target glyphs (✂ ◯ ➤) are baked into canvas textures: wait for their font
-  try { await fonts.load("44px sans-serif", "✂◯➤"); } catch { /* drawn with what there is */ }
+  // the target glyphs (✂ ◯ ➤ ↻) are baked into canvas textures: wait for their font
+  try { await fonts.load("44px sans-serif", "✂◯➤↻"); } catch { /* drawn with what there is */ }
   goTitle();
 });
 onPreferencesChange((p) => render.setReducedMotion(p.reducedMotion));

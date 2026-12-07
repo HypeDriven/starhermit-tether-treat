@@ -16,6 +16,9 @@ export const DEFAULT_PROGRESS = {
   tutorialsDone: [],      // tutorial level ids
   achievements: [],       // achievement keys
   dailyDays: [],          // UTC date keys played
+  friendsFound: [],       // hidden friend ids brought home
+  wishesDone: [],         // journey level ids whose second wish was granted
+  customBoards: [],       // saved player-made boards [{id, name, code, savedAt}]
   cosmetics: { treat: 'swirl', trail: 'none', room: 'workshop' },
   totalStars: 0,
   lastLevel: null,        // last journey level played (Continue target)
@@ -40,12 +43,24 @@ export function normalizeProgress(raw) {
   const c = obj(p.cosmetics);
   const board = (Array.isArray(p.board) ? p.board : []).filter((e) => e && typeof e === 'object' && Number.isFinite(e.total))
     .map((e) => ({ total: e.total, delivered: !!e.delivered, levelId: String(e.levelId || ''), at: Number(e.at) || 0 }));
+  const customBoards = (Array.isArray(p.customBoards) ? p.customBoards : [])
+    .filter((b) => b && typeof b === 'object' && typeof b.code === 'string' && b.code.startsWith('TT1:'))
+    .slice(0, 20)
+    .map((b) => ({
+      id: String(b.id || b.code.slice(0, 16)),
+      name: String(b.name || 'Custom Board').slice(0, 32),
+      code: b.code,
+      savedAt: Number(b.savedAt) || 0,
+    }));
   const out = {
     version: 1,
     levels,
     tutorialsDone: strList(p.tutorialsDone),
     achievements: strList(p.achievements),
     dailyDays: strList(p.dailyDays),
+    friendsFound: strList(p.friendsFound),
+    wishesDone: strList(p.wishesDone),
+    customBoards,
     cosmetics: {
       treat: typeof c.treat === 'string' ? c.treat : 'swirl',
       trail: typeof c.trail === 'string' ? c.trail : 'none',
@@ -105,12 +120,22 @@ export function mergeProgress(remote, local, prefer = 'remote') {
     seen.add(k);
     return true;
   }).sort((x, y) => y.total - x.total).slice(0, 50);
+  const seenBoards = new Map();
+  for (const b of [].concat(lose.customBoards || [], win.customBoards || [])) {
+    seenBoards.set(b.id, b);
+  }
+  const customBoards = Array.from(seenBoards.values())
+    .sort((x, y) => (y.savedAt || 0) - (x.savedAt || 0))
+    .slice(0, 20);
   const out = {
     version: 1,
     levels,
     tutorialsDone: union(a.tutorialsDone, b.tutorialsDone),
     achievements: union(a.achievements, b.achievements),
     dailyDays: union(a.dailyDays, b.dailyDays),
+    friendsFound: union(a.friendsFound, b.friendsFound),
+    wishesDone: union(a.wishesDone, b.wishesDone),
+    customBoards,
     cosmetics: Object.assign({}, lose.cosmetics, win.cosmetics),
     totalStars: 0,
     lastLevel: win.lastLevel || lose.lastLevel,

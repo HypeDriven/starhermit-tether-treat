@@ -1,0 +1,165 @@
+# Native UI verification of Second Wish, Friend Hideout + Journal, Board Maker,
+# Stream Ride, and Splash Helper.
+# viewport 1280x800@1
+until 600 =Journey map
+frames 30
+
+# 1. Second Wish on a 3-star cleared Journey board (j01)
+click Play Journey
+until 900 =Go!
+frames 120
+click =Snip rope-0
+until 1800 =Delivered!
+frames 15
+expect =800
+click =✦ Second Wish
+until 900 =Go!
+frames 120
+click =Snip rope-0
+until 1800 =Delivered!
+frames 15
+expect Second Wish granted!
+save wish-granted
+click =Mode select
+until 300 =Journey map
+
+# 2. Friend Hideout -> bring Pip home -> Friend Journal updated
+click Practice
+until 300 =Friend Hideout
+frames 10
+click =Friend Hideout
+until 900 =Go!
+frames 258
+click =Snip rope-0
+until 1800 =Delivered!
+frames 15
+expect Friend brought home: Pip!
+click =Mode select
+until 300 =Friend Journal
+click =Friend Journal
+until 300 Friends brought home: 1/5
+frames 10
+save journal
+click =← Back
+until 300 =Board Maker
+
+# 3. Board Maker: save, play custom board, deliver, return to Maker
+click =Board Maker
+until 300 =Play board
+frames 10
+click =Save board
+frames 10
+save maker
+click =Play board
+until 900 =Go!
+frames 110
+click =Snip rope-0
+until 1800 =Delivered!
+frames 15
+click =Back to Maker
+until 300 =Saved boards
+frames 10
+click =← Back
+until 300 =Journey map
+
+# 4. Stream Ride: aim trickle, snip rope, float to Morsel
+click Practice
+until 300 =Stream Ride
+frames 10
+click =Stream Ride
+until 900 =Go!
+frames 90
+click =Aim stream-0
+frames 13
+click =Snip rope-0
+until 2400 =Delivered!
+frames 15
+click =Mode select
+until 300 =Journey map
+
+# 5. Splash Helper: puddle splashes into soft helper ball with its own cuttable rope
+click Practice
+until 300 =Splash Helper
+frames 10
+click =Splash Helper
+until 900 =Go!
+frames 100
+click =Snip rope-0
+until 900 =Snip helper-rope-0
+frames 40
+click =Snip helper-rope-0
+until 1800 =Delivered!
+frames 15
+click =Mode select
+until 300 =Journey map
+
+# 6. Boulder Shove: swing shoves loose boulder down ramp, then cut drops treat
+click Practice
+until 300 =Boulder Shove
+frames 10
+click =Boulder Shove
+until 900 =Go!
+frames 225
+click =Snip rope-0
+until 1800 =Delivered!
+frames 15
+click =Mode select
+until 300 =Journey map
+
+# 7. Rope Catch: swing into catch ring, grab waiting rope-1, then snip rope-1
+click Practice
+until 300 =Rope Catch
+frames 10
+click =Rope Catch
+until 900 =Go!
+frames 203
+click =Snip rope-0
+until 900 =Snip rope-1
+frames 121
+click =Snip rope-1
+until 1800 =Delivered!
+frames 15
+click =Mode select
+until 300 =Journey map
+
+# 8. Odd Room: unlabeled twin-ring gadget discovered by trying a cut
+click Practice
+until 300 =Odd Room
+frames 10
+click =Odd Room
+until 900 =Go!
+frames 110
+click =Snip rope-0
+until 1800 =Delivered!
+frames 15
+click =Mode select
+until 300 =Journey map
+
+# 9. Growing Blob: shrink blob fits tight spike gate
+click Practice
+until 300 =Growing Blob
+frames 10
+click =Growing Blob
+until 900 =Go!
+frames 110
+click =Snip rope-0
+until 1800 =Delivered!
+frames 15
+click =Mode select
+until 300 =Journey map
+
+# 10. Twin Treats: both hanging treats must arrive
+click Practice
+until 300 =Twin Treats
+frames 10
+click =Twin Treats
+until 900 =Go!
+frames 190
+expect Treats: 0/2
+click =Snip rope-0
+frames 11
+click =Snip rope-1
+until 1800 =Delivered!
+frames 15
+click =Mode select
+until 300 =Journey map

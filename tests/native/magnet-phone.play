@@ -1,0 +1,23 @@
+# viewport 390x844@3
+until 600 =Journey map
+frames 30
+touch =Practice
+until 240 =Magnet Bend
+save magnet-practice
+frames 10
+touch =Magnet Bend
+until 900 =Go!
+frames 120
+save magnet-before-cut
+swipe 101 163 190 163 10
+expect Actions: 1
+frames 45
+save magnet-curve
+until 900 =Delivered!
+frames 15
+expect =800
+save magnet-delivered
+touch =Retry (R)
+until 900 =Go!
+frames 120
+save magnet-retry

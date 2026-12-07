@@ -7,7 +7,7 @@
 // a monotonically increasing tick number, and an explicit terminal reason.
 
 import {
-  TICK_RATE, SUB, VEL, TREAT_R, STAR_R, w2s, stepPhysics,
+  TICK_RATE, SUB, VEL, TREAT_R, STAR_R, w2s, v2s, stepPhysics,
 } from './physics.js';
 import { hashHex, makeRng } from './rng.js';
 
@@ -39,6 +39,17 @@ export function createGame(level, opts = {}) {
   const mx = (v) => (mirrorX ? -v : v);
   const L = level.layout;
 
+  const rawTreats = Array.isArray(L.treats) && L.treats.length ? L.treats : [L.treat];
+  const treats = rawTreats.map((t, i) => ({
+    id: t.id || ('treat-' + i),
+    x: w2s(mx(t.x)),
+    y: w2s(t.y),
+    vx: 0,
+    vy: 0,
+    r: t.r !== undefined ? w2s(t.r) : TREAT_R,
+    delivered: false,
+  }));
+
   const sliders = (L.sliders || []).map((s, i) => ({
     id: s.id || ('slider-' + i),
     x0: w2s(mx(s.x0)), y0: w2s(s.y0),
@@ -56,15 +67,27 @@ export function createGame(level, opts = {}) {
     } else {
       ax = w2s(mx(r.x)); ay = w2s(r.y);
     }
-    const tx = w2s(mx(L.treat.x)); const ty = w2s(L.treat.y);
+    const catchR = r.catchRadius > 0 ? w2s(r.catchRadius) : 0;
+    const attached = catchR > 0 ? false : (r.attached !== false);
+    let treatIdx = 0;
+    if (typeof r.treat === 'number') treatIdx = r.treat;
+    else if (typeof r.treat === 'string') {
+      const idx = treats.findIndex((t) => t.id === r.treat);
+      treatIdx = idx >= 0 ? idx : 0;
+    } else if (!attached) {
+      treatIdx = -1;
+    }
+    const targetTreat = treats[Math.max(0, treatIdx)] || treats[0];
     const hx = slider >= 0 ? sliders[slider].x0 : ax;
     const hy = slider >= 0 ? sliders[slider].y0 : ay;
-    const dist = Math.hypot(tx - hx, ty - hy);
+    const dist = Math.hypot(targetTreat.x - hx, targetTreat.y - hy);
     const len = r.len !== undefined
       ? w2s(r.len)
-      : Math.round(dist * (1 + (r.slack || 0)));
+      : (!attached ? 0 : Math.round(dist * (1 + (r.slack || 0))));
     return {
-      id: r.id || ('rope-' + i), ax, ay, slider, len, cut: false, wx: hx, wy: hy,
+      id: r.id || ('rope-' + i),
+      ax, ay, slider, len, cut: false, attached, catchR,
+      wx: hx, wy: hy, treatIdx, helperIdx: -1,
     };
   });
 
@@ -97,11 +120,12 @@ export function createGame(level, opts = {}) {
     reason: null,
     actionsUsed: 0,
     invalidActions: 0,
-    treat: { x: w2s(mx(L.treat.x)), y: w2s(L.treat.y), vx: 0, vy: 0 },
+    treat: treats[0],
+    treats,
     ropes, sliders, fans,
     bubbles: (L.bubbles || []).map((b, i) => ({
       id: b.id || ('bubble-' + i), x: w2s(mx(b.x)), y: w2s(b.y),
-      r: w2s(b.r !== undefined ? b.r : 0.8), state: 0,
+      r: w2s(b.r !== undefined ? b.r : 0.8), state: 0, treatIdx: -1,
     })),
     bumpers: (L.bumpers || []).map((b, i) => ({
       id: b.id || ('bumper-' + i), x: w2s(mx(b.x)), y: w2s(b.y),
@@ -134,6 +158,121 @@ export function createGame(level, opts = {}) {
     commandIds: [],
     rngS: makeRng(String(level.seed) + '|rules').getState(),
   };
+
+  if (L.magnets?.length) {
+    state.magnets = L.magnets.map((magnet) => ({
+      x: w2s(mx(magnet.x)), y: w2s(magnet.y), radius: w2s(magnet.radius), strength: magnet.strength,
+    }));
+  }
+  if (L.pools?.length) {
+    state.pools = L.pools.map((p, i) => ({
+      id: p.id || ('pools-' + i),
+      x0: w2s(mx(p.x) - p.w / 2), x1: w2s(mx(p.x) + p.w / 2),
+      y0: w2s(p.y - p.h / 2), y1: w2s(p.y + p.h / 2),
+      floor: !!p.floor,
+      ...(p.lift !== undefined ? { lift: p.lift } : {}),
+      wet: false,
+    }));
+  }
+  if (L.ledges?.length) {
+    state.ledges = L.ledges.map((lg, i) => ({
+      id: lg.id || ('ledge-' + i),
+      x0: w2s(mx(lg.x0)), y0: w2s(lg.y0),
+      x1: w2s(mx(lg.x1)), y1: w2s(lg.y1),
+      r: w2s(lg.r !== undefined ? lg.r : 0.22),
+    }));
+  }
+  if (L.boulders?.length) {
+    state.boulders = L.boulders.map((bo, i) => ({
+      id: bo.id || ('boulder-' + i),
+      x: w2s(mx(bo.x)), y: w2s(bo.y),
+      vx: bo.vx ? v2s(mirrorX ? -bo.vx : bo.vx) : 0,
+      vy: bo.vy ? v2s(bo.vy) : 0,
+      r: w2s(bo.r !== undefined ? bo.r : 0.72),
+      mass: bo.mass !== undefined ? bo.mass : 2,
+      gone: false,
+    }));
+  }
+  if (L.friend) {
+    state.friend = {
+      id: L.friend.id || 'pip',
+      x: w2s(mx(L.friend.x)),
+      y: w2s(L.friend.y),
+      r: w2s(L.friend.r !== undefined ? L.friend.r : 0.65),
+      found: false,
+      treatIdx: -1,
+    };
+  }
+  if (L.gadgets?.length) {
+    state.gadgets = L.gadgets.map((g, i) => ({
+      id: g.id || ('gadget-' + i),
+      ax: w2s(mx(g.ax)), ay: w2s(g.ay),
+      bx: w2s(mx(g.bx)), by: w2s(g.by),
+      r: w2s(g.r !== undefined ? g.r : 0.9),
+      cool: 0,
+    }));
+  }
+  if (L.blobs?.length) {
+    state.blobs = L.blobs.map((bl, i) => ({
+      id: bl.id || ('blob-' + i),
+      x: w2s(mx(bl.x)), y: w2s(bl.y),
+      r: w2s(bl.r !== undefined ? bl.r : 0.65),
+      mode: bl.mode === 'shrink' ? 'shrink' : 'grow',
+      rate: Math.max(1, Math.round(SUB * (bl.rate !== undefined ? bl.rate : 0.004))),
+      minR: w2s(bl.minR !== undefined ? bl.minR : 0.28),
+      maxR: w2s(bl.maxR !== undefined ? bl.maxR : 0.92),
+      state: 0,
+      treatIdx: -1,
+    }));
+  }
+  if (L.streams?.length) {
+    state.streams = L.streams.map((st, i) => {
+      const angles = Array.isArray(st.angles) && st.angles.length ? st.angles : [st.angle || 0];
+      const dirs = angles.map((deg) => {
+        const rad = (deg * Math.PI) / 180;
+        const dx = Math.cos(rad);
+        const dy = Math.sin(rad);
+        return {
+          ndx: Math.round((mirrorX ? -dx : dx) * 1024),
+          ndy: Math.round(dy * 1024),
+        };
+      });
+      return {
+        id: st.id || ('stream-' + i),
+        x: w2s(mx(st.x)), y: w2s(st.y),
+        len: w2s(st.len !== undefined ? st.len : 6),
+        w: w2s(st.w !== undefined ? st.w : 0.95),
+        strength: st.strength !== undefined ? st.strength : 58,
+        dirs,
+        aimIndex: Math.max(0, Math.min(dirs.length - 1, st.aimIndex || 0)),
+      };
+    });
+  }
+  if (L.puddles?.length) {
+    state.puddles = L.puddles.map((p, i) => {
+      const pw = p.w !== undefined ? p.w : 2.6;
+      const ph = p.h !== undefined ? p.h : 0.7;
+      const cx = mx(p.x);
+      const ax = mx(p.anchorX !== undefined ? p.anchorX : p.x);
+      const ay = p.anchorY !== undefined ? p.anchorY : p.y + 3.2;
+      const ropeLen = p.ropeLen !== undefined ? p.ropeLen : Math.hypot(ax - cx, ay - p.y);
+      return {
+        id: p.id || ('puddle-' + i),
+        x0: w2s(cx - pw / 2), x1: w2s(cx + pw / 2),
+        y0: w2s(p.y - ph / 2), y1: w2s(p.y + ph / 2),
+        anchorX: w2s(ax), anchorY: w2s(ay),
+        ropeLen: w2s(ropeLen),
+        r: w2s(p.r !== undefined ? p.r : 0.65),
+        kickX: p.kickX ? v2s(mirrorX ? -p.kickX : p.kickX) : 0,
+        kickY: p.kickY ? v2s(p.kickY) : 0,
+        triggered: false,
+        helperId: p.helperId || ('helper-' + i),
+        ropeId: p.ropeId || ('helper-rope-' + i),
+      };
+    });
+    state.helpers = [];
+  }
+
   // Warm the kinematic anchors so tick-0 queries see real positions.
   state.events = [];
   for (const s of state.sliders) {
@@ -156,15 +295,17 @@ export function rulesRng(state) {
 /**
  * Every legal gameplay action in the current state. Tutorials, hints and the
  * input layer all call this — nothing duplicates rules knowledge elsewhere.
- * Returns [{type:'cut'|'pop'|'fan', id, on?}].
+ * Returns [{type:'cut'|'pop'|'fan'|'aim', id, on?}].
  */
 export function listLegalActions(state) {
   if (state.status !== STATUS.ACTIVE) return [];
   if (state.moveLimit && state.actionsUsed >= state.moveLimit) return [];
   const out = [];
   const disabled = state.disabledActions;
-  for (const r of state.ropes) {
-    if (!r.cut) out.push({ type: 'cut', id: r.id });
+  if (!disabled.includes('cut')) {
+    for (const r of state.ropes) {
+      if (!r.cut && r.attached !== false) out.push({ type: 'cut', id: r.id });
+    }
   }
   if (!disabled.includes('pop')) {
     for (const b of state.bubbles) {
@@ -174,6 +315,11 @@ export function listLegalActions(state) {
   if (!disabled.includes('fan')) {
     for (const f of state.fans) {
       out.push({ type: 'fan', id: f.id, on: !f.on });
+    }
+  }
+  if (!disabled.includes('aim')) {
+    for (const s of state.streams || []) {
+      if (s.dirs.length > 1) out.push({ type: 'aim', id: s.id });
     }
   }
   return out;
@@ -209,6 +355,7 @@ export function applyCommand(state, cmd) {
       const rope = state.ropes.find((r) => r.id === target);
       if (!rope) return illegal(state, 'no-such-rope');
       if (rope.cut) return illegal(state, 'already-cut');
+      if (rope.attached === false) return illegal(state, 'not-attached');
       rope.cut = true;
       state.events.push({ type: 'cut', id: rope.id });
       break;
@@ -231,6 +378,15 @@ export function applyCommand(state, cmd) {
       if (fan.on === on) return illegal(state, on ? 'already-on' : 'already-off');
       fan.on = on;
       state.events.push({ type: 'fan', id: fan.id, on });
+      break;
+    }
+    case 'aim': {
+      if (state.disabledActions.includes('aim')) return illegal(state, 'disabled-action');
+      const stream = (state.streams || []).find((s) => s.id === target);
+      if (!stream) return illegal(state, 'no-such-stream');
+      if (stream.dirs.length <= 1) return illegal(state, 'fixed-stream');
+      stream.aimIndex = (stream.aimIndex + 1) % stream.dirs.length;
+      state.events.push({ type: 'stream-aim', id: stream.id, aimIndex: stream.aimIndex, x: stream.x, y: stream.y });
       break;
     }
     default:
@@ -285,8 +441,13 @@ export function starsCollected(state) {
 export function scoreOf(state) {
   const got = starsCollected(state);
   const components = [{ key: 'stars', count: got, amount: got * 100 }];
+  let friendFound = null;
   if (state.status === STATUS.WON) {
     components.push({ key: 'delivery', amount: 500 });
+    if (state.friend && state.friend.found) {
+      friendFound = state.friend.id;
+      components.push({ key: 'friend', amount: 150 });
+    }
     if (state.parActions > 0 && state.actionsUsed < state.parActions) {
       components.push({ key: 'actions', count: state.parActions - state.actionsUsed, amount: (state.parActions - state.actionsUsed) * 50 });
     }
@@ -301,6 +462,7 @@ export function scoreOf(state) {
     components,
     stars: got,
     delivered: state.status === STATUS.WON,
+    friendFound,
     ticks: state.tick,
     actionsUsed: state.actionsUsed,
     invalidActions: state.invalidActions,
@@ -333,7 +495,11 @@ export function deserialize(json) {
 /** Schema migrations. v1 is current; future migrations chain from here. */
 export function migrateState(state) {
   if (!state || typeof state !== 'object') throw new Error('bad snapshot');
-  if (state.schema === STATE_SCHEMA) return state;
+  if (state.schema === STATE_SCHEMA) {
+    if (Array.isArray(state.treats) && state.treats.length) state.treat = state.treats[0];
+    else if (state.treat) state.treats = [state.treat];
+    return state;
+  }
   if (state.schema > STATE_SCHEMA) throw new Error('snapshot from a newer build');
   // No older schemas exist yet; fail loudly rather than guessing.
   throw new Error('unsupported snapshot schema: ' + state.schema);
@@ -345,12 +511,42 @@ export function hashState(state) {
     state.tick, state.status, state.reason || '-',
     state.treat.x, state.treat.y, state.treat.vx, state.treat.vy,
     state.actionsUsed, state.invalidActions, state.still,
-    state.ropes.map((r) => (r.cut ? 1 : 0)).join(''),
+    state.ropes.map((r) => (r.cut ? 1 : (r.attached === false ? 'u' : 0))).join(''),
     state.sliders.map((s) => s.x + ',' + s.y).join(';'),
     state.bubbles.map((b) => b.state + ':' + b.x + ',' + b.y).join(';'),
     state.fans.map((f) => (f.on ? 1 : 0)).join(''),
     state.stars.map((s) => (s.got ? 1 : 0)).join(''),
   ];
+  if (state.treats && (state.treats.length > 1 || (state.treat.r && state.treat.r !== TREAT_R))) {
+    parts.push(state.treats.map((t) => `${t.x},${t.y},${t.vx},${t.vy},${t.r || TREAT_R},${t.delivered ? 1 : 0}`).join(';'));
+  }
+  if (state.magnets?.length) {
+    parts.push(state.magnets.map((m) => `${m.x},${m.y},${m.radius},${m.strength}`).join(';'));
+  }
+  if (state.pools?.length) {
+    parts.push(state.pools.map((p) => `${p.x0},${p.x1},${p.y0},${p.y1},${p.wet ? 1 : 0}`).join(';'));
+  }
+  if (state.boulders?.length) {
+    parts.push(state.boulders.map((b) => `${b.x},${b.y},${b.vx},${b.vy},${b.gone ? 1 : 0}`).join(';'));
+  }
+  if (state.friend) {
+    parts.push(`F:${state.friend.id},${state.friend.x},${state.friend.y},${state.friend.found ? 1 : 0}`);
+  }
+  if (state.gadgets?.length) {
+    parts.push(state.gadgets.map((g) => `${g.ax},${g.ay},${g.bx},${g.by},${g.cool}`).join(';'));
+  }
+  if (state.blobs?.length) {
+    parts.push(state.blobs.map((b) => `${b.state}:${b.x},${b.y}`).join(';'));
+  }
+  if (state.streams?.length) {
+    parts.push(state.streams.map((s) => `${s.id}:${s.aimIndex}`).join(';'));
+  }
+  if (state.puddles?.length) {
+    parts.push(state.puddles.map((p) => `${p.id}:${p.triggered ? 1 : 0}`).join(';'));
+  }
+  if (state.helpers?.length) {
+    parts.push(state.helpers.map((h) => `${h.x},${h.y},${h.vx},${h.vy},${h.active ? 1 : 0}`).join(';'));
+  }
   return hashHex(parts.join('|'));
 }
 
